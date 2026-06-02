@@ -1,22 +1,34 @@
+require("dotenv").config();
 // server/index.js
 const express = require("express");
 const mysql = require("mysql2/promise");
 const cors = require("cors");
+const { Pool } = require("pg");
 
 const app = express();
 app.use(cors());
 app.use(express.json());
 
 // ─── DB Connection ───────────────────────────────────────────────────────────
-const pool = mysql.createPool({
-  host: process.env.DB_HOST || "localhost",
-  user: process.env.DB_USER || "root",
-  password: process.env.DB_PASSWORD || "",
-  database: process.env.DB_NAME || "family_tree_db",
-  waitForConnections: true,
-  connectionLimit: 10,
+// const pool = mysql.createPool({
+//   host: process.env.DB_HOST || "localhost",
+//   user: process.env.DB_USER || "root",
+//   password: process.env.DB_PASSWORD || "",
+//   database: process.env.DB_NAME || "family_tree_db",
+//   waitForConnections: true,
+//   connectionLimit: 10,
+// });
+const pool = new Pool({
+  connectionString: process.env.DATABASE_URL,
+  ssl: {
+    rejectUnauthorized: false,
+  },
 });
 
+pool
+  .connect()
+  .then(() => console.log("PostgreSQL Connected ✅"))
+  .catch((err) => console.error("DB Error:", err));
 // ─── GET all members ─────────────────────────────────────────────────────────
 app.get("/api/members", async (req, res) => {
   try {
