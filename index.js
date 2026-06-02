@@ -22,9 +22,7 @@ app.use(express.json());
 // });
 const pool = new Pool({
   connectionString: process.env.DATABASE_URL,
-  ssl: {
-    rejectUnauthorized: false,
-  },
+  ssl: { rejectUnauthorized: false },
 });
 
 // ─── GET single member ───────────────────────────────────────────────────────
@@ -38,14 +36,18 @@ app.get("/api/members", async (req, res) => {
         CONCAT(mo.first_name, ' ', mo.last_name) AS mother_name,
         CONCAT(s.first_name, ' ', s.last_name) AS spouse_name
       FROM members m
-      LEFT JOIN members f  ON m.father_id  = f.id
-      LEFT JOIN members mo ON m.mother_id  = mo.id
-      LEFT JOIN members s  ON m.spouse_id  = s.id
+      LEFT JOIN members f  ON m.father_id = f.id
+      LEFT JOIN members mo ON m.mother_id = mo.id
+      LEFT JOIN members s  ON m.spouse_id = s.id
     `);
 
-    res.json(result.rows);
+    return res.status(200).json(result.rows);
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    console.error("GET /api/members error:", err);
+    return res.status(500).json({
+      error: "Internal Server Error",
+      message: err.message,
+    });
   }
 });
 

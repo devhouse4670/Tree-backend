@@ -1,3 +1,5 @@
+import dotenv from "dotenv";
+dotenv.config();
 import pkg from "pg";
 const { Pool } = pkg;
 
@@ -6,31 +8,27 @@ const pool = new Pool({
   ssl: { rejectUnauthorized: false },
 });
 
-async function seed() {
+console.log(process.env.DATABASE_URL);
+async function createTable() {
   try {
-    console.log("Seeding family tree data...");
-
     await pool.query(`
-      INSERT INTO members (
-        first_name,
-        last_name,
-        gender,
-        father_id,
-        mother_id,
-        spouse_id
-      )
-      VALUES
-      ('Rajesh', 'Shah', 'male', NULL, NULL, 2),
-      ('Sunita', 'Shah', 'female', NULL, NULL, 1),
-      ('Amit', 'Shah', 'male', 1, 2, NULL);
+      CREATE TABLE IF NOT EXISTS members (
+        id SERIAL PRIMARY KEY,
+        first_name VARCHAR(100),
+        last_name VARCHAR(100),
+        gender VARCHAR(20),
+        father_id INTEGER,
+        mother_id INTEGER,
+        spouse_id INTEGER
+      );
     `);
-
-    console.log("Family tree data inserted successfully ✅");
+    console.log(process.env.DATABASE_URL);
+    console.log("Table created successfully ✅");
   } catch (err) {
-    console.error("Seed error:", err);
+    console.error(err);
   } finally {
     await pool.end();
   }
 }
 
-seed();
+createTable();
