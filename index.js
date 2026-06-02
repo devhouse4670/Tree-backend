@@ -11,80 +11,69 @@ const app = express();
 app.use(cors());
 app.use(express.json());
 
-// ─── DB Connection ───────────────────────────────────────────────────────────
-// const pool = mysql.createPool({
-//   host: process.env.DB_HOST || "localhost",
-//   user: process.env.DB_USER || "root",
-//   password: process.env.DB_PASSWORD || "",
-//   database: process.env.DB_NAME || "family_tree_db",
-//   waitForConnections: true,
-//   connectionLimit: 10,
-// });
+// ─── DB Connection ────────────────────────────────────────────────────────────
 const pool = new Pool({
   connectionString: process.env.DATABASE_URL,
   ssl: { rejectUnauthorized: false },
 });
 
-// ─── GET single member ───────────────────────────────────────────────────────
-
+// ─── GET all members ──────────────────────────────────────────────────────────
 app.get("/api/members", async (req, res) => {
   try {
     const result = await pool.query(`
       SELECT
         m.*,
-        CONCAT(f.first_name, ' ', f.last_name) AS father_name,
+        CONCAT(f.first_name,  ' ', f.last_name)  AS father_name,
         CONCAT(mo.first_name, ' ', mo.last_name) AS mother_name,
-        CONCAT(s.first_name, ' ', s.last_name) AS spouse_name
+        CONCAT(s.first_name,  ' ', s.last_name)  AS spouse_name
       FROM members m
       LEFT JOIN members f  ON m.father_id = f.id
       LEFT JOIN members mo ON m.mother_id = mo.id
       LEFT JOIN members s  ON m.spouse_id = s.id
     `);
-
     return res.status(200).json(result.rows);
   } catch (err) {
     console.error("GET /api/members error:", err);
-    return res.status(500).json({
-      error: "Internal Server Error",
-      message: err.message,
-    });
+    return res
+      .status(500)
+      .json({ error: "Internal Server Error", message: err.message });
   }
 });
 
+// ─── GET single member ────────────────────────────────────────────────────────
 app.get("/api/members/:id", async (req, res) => {
   try {
-    const [rows] = await pool.query(
+    const result = await pool.query(
       `
       SELECT
         m.*,
-        CONCAT(f.first_name, ' ', f.last_name) AS father_name,
+        CONCAT(f.first_name,  ' ', f.last_name)  AS father_name,
         CONCAT(mo.first_name, ' ', mo.last_name) AS mother_name,
-        CONCAT(s.first_name, ' ', s.last_name) AS spouse_name
+        CONCAT(s.first_name,  ' ', s.last_name)  AS spouse_name
       FROM members m
-      LEFT JOIN members f  ON m.father_id  = f.id
-      LEFT JOIN members mo ON m.mother_id  = mo.id
-      LEFT JOIN members s  ON m.spouse_id  = s.id
-      WHERE m.id = ?
-    `,
+      LEFT JOIN members f  ON m.father_id = f.id
+      LEFT JOIN members mo ON m.mother_id = mo.id
+      LEFT JOIN members s  ON m.spouse_id = s.id
+      WHERE m.id = $1
+      `,
       [req.params.id],
     );
-
-    if (!rows.length)
+    if (!result.rows.length)
       return res.status(404).json({ error: "Member not found" });
-    res.json(rows[0]);
+    res.json(result.rows[0]);
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
 });
 
-// ─── GET children of a member ─────────────────────────────────────────────
+// ─── GET children of a member ─────────────────────────────────────────────────
 app.get("/api/members/:id/children", async (req, res) => {
   try {
-    const [rows] = await pool.query(
-      `SELECT * FROM members WHERE father_id = ? OR mother_id = ?`,
-      [req.params.id, req.params.id],
+    const result = await pool.query(
+      `SELECT * FROM members WHERE father_id = $1 OR mother_id = $1`,
+      [req.params.id],
     );
-    res.json(rows);
+    res.json(result.rows);
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -105,9 +94,11 @@ app.post("/api/members", async (req, res) => {
     spouse_id,
   } = req.body;
   try {
-    const [result] = await pool.query(
-      `INSERT INTO members (first_name, last_name, gender, birth_date, death_date, bio, photo_url, father_id, mother_id, spouse_id)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    const result = await pool.query(
+      `INSERT INTO members
+         (first_name, last_name, gender, birth_date, death_date, bio, photo_url, father_id, mother_id, spouse_id)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
+       RETURNING id`,
       [
         first_name,
         last_name,
@@ -122,15 +113,17 @@ app.post("/api/members", async (req, res) => {
       ],
     );
 
-    // If spouse set, update the other side too
+    const newId = result.rows[0].id;
+
+    // Keep spouse link bidirectional
     if (spouse_id) {
-      await pool.query(`UPDATE members SET spouse_id = ? WHERE id = ?`, [
-        result.insertId,
+      await pool.query(`UPDATE members SET spouse_id = $1 WHERE id = $2`, [
+        newId,
         spouse_id,
       ]);
     }
 
-    res.status(201).json({ id: result.insertId, message: "Member created" });
+    res.status(201).json({ id: newId, message: "Member created" });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -151,20 +144,23 @@ app.put("/api/members/:id", async (req, res) => {
     spouse_id,
   } = req.body;
   try {
-    // Clear old spouse link
-    const [old] = await pool.query(
-      `SELECT spouse_id FROM members WHERE id = ?`,
+    // Clear old spouse link if it changed
+    const old = await pool.query(
+      `SELECT spouse_id FROM members WHERE id = $1`,
       [req.params.id],
     );
-    if (old[0]?.spouse_id && old[0].spouse_id !== spouse_id) {
-      await pool.query(`UPDATE members SET spouse_id = NULL WHERE id = ?`, [
-        old[0].spouse_id,
+    const oldSpouseId = old.rows[0]?.spouse_id;
+    if (oldSpouseId && oldSpouseId !== spouse_id) {
+      await pool.query(`UPDATE members SET spouse_id = NULL WHERE id = $1`, [
+        oldSpouseId,
       ]);
     }
 
     await pool.query(
-      `UPDATE members SET first_name=?, last_name=?, gender=?, birth_date=?, death_date=?, bio=?, photo_url=?, father_id=?, mother_id=?, spouse_id=?
-       WHERE id = ?`,
+      `UPDATE members
+       SET first_name=$1, last_name=$2, gender=$3, birth_date=$4, death_date=$5,
+           bio=$6, photo_url=$7, father_id=$8, mother_id=$9, spouse_id=$10
+       WHERE id = $11`,
       [
         first_name,
         last_name,
@@ -181,7 +177,7 @@ app.put("/api/members/:id", async (req, res) => {
     );
 
     if (spouse_id) {
-      await pool.query(`UPDATE members SET spouse_id = ? WHERE id = ?`, [
+      await pool.query(`UPDATE members SET spouse_id = $1 WHERE id = $2`, [
         req.params.id,
         spouse_id,
       ]);
@@ -196,12 +192,11 @@ app.put("/api/members/:id", async (req, res) => {
 // ─── DELETE member ────────────────────────────────────────────────────────────
 app.delete("/api/members/:id", async (req, res) => {
   try {
-    // Clear spouse link
     await pool.query(
-      `UPDATE members SET spouse_id = NULL WHERE spouse_id = ?`,
+      `UPDATE members SET spouse_id = NULL WHERE spouse_id = $1`,
       [req.params.id],
     );
-    await pool.query(`DELETE FROM members WHERE id = ?`, [req.params.id]);
+    await pool.query(`DELETE FROM members WHERE id = $1`, [req.params.id]);
     res.json({ message: "Member deleted" });
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -211,8 +206,8 @@ app.delete("/api/members/:id", async (req, res) => {
 // ─── GET tree data (for visualization) ───────────────────────────────────────
 app.get("/api/tree", async (req, res) => {
   try {
-    const [members] = await pool.query(`SELECT * FROM members`);
-    res.json(members);
+    const result = await pool.query(`SELECT * FROM members`);
+    res.json(result.rows);
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
