@@ -99,7 +99,7 @@ app.post("/api/members", async (req, res) => {
     death_date,
     bio,
     photo_url,
-    parent_id,
+    father_id,
     mother_id,
     spouse_id,
   } = req.body;

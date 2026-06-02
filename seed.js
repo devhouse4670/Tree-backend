@@ -8,16 +8,24 @@ const pool = new Pool({
 
 async function seed() {
   try {
-    console.log("Seeding data...");
+    console.log("Seeding family tree data...");
 
     await pool.query(`
-      INSERT INTO members (name, email, parent_id)
-      VALUES 
-      ('John Doe', 'john@example.com', NULL),
-      ('Jane Doe', 'jane@example.com', 1);
+      INSERT INTO members (
+        first_name,
+        last_name,
+        gender,
+        father_id,
+        mother_id,
+        spouse_id
+      )
+      VALUES
+      ('Rajesh', 'Shah', 'male', NULL, NULL, 2),
+      ('Sunita', 'Shah', 'female', NULL, NULL, 1),
+      ('Amit', 'Shah', 'male', 1, 2, NULL);
     `);
 
-    console.log("Data inserted successfully ✅");
+    console.log("Family tree data inserted successfully ✅");
   } catch (err) {
     console.error("Seed error:", err);
   } finally {
