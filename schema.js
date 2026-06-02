@@ -1,26 +1,29 @@
-const { Pool } = require("pg");
-require("dotenv").config();
+import dotenv from "dotenv";
+dotenv.config();
+
+import pkg from "pg";
+const { Pool } = pkg;
 
 const pool = new Pool({
   connectionString: process.env.DATABASE_URL,
   ssl: { rejectUnauthorized: false },
 });
 
-async function createTables() {
+async function updateSchema() {
   try {
-    console.log("Creating tables...");
+    console.log("Updating members table...");
 
     await pool.query(`
-      CREATE TABLE IF NOT EXISTS members (
-        id SERIAL PRIMARY KEY,
-        name TEXT NOT NULL,
-        email TEXT,
-        parent_id INT,
-        created_at TIMESTAMP DEFAULT NOW()
-      );
+      ALTER TABLE members
+      ADD COLUMN IF NOT EXISTS father_id INTEGER,
+      ADD COLUMN IF NOT EXISTS mother_id INTEGER,
+      ADD COLUMN IF NOT EXISTS spouse_id INTEGER,
+      ADD COLUMN IF NOT EXISTS first_name VARCHAR(100),
+      ADD COLUMN IF NOT EXISTS last_name VARCHAR(100),
+      ADD COLUMN IF NOT EXISTS gender VARCHAR(20);
     `);
 
-    console.log("Tables created successfully ✅");
+    console.log("Schema updated successfully ✅");
   } catch (err) {
     console.error(err);
   } finally {
@@ -28,4 +31,4 @@ async function createTables() {
   }
 }
 
-createTables();
+updateSchema();
