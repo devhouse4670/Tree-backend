@@ -30,24 +30,19 @@ pool
   .then(() => console.log("PostgreSQL Connected ✅"))
   .catch((err) => console.error("DB Error:", err));
 // ─── GET all members ─────────────────────────────────────────────────────────
-app.get("/api/members", async (req, res) => {
-  try {
-    const [rows] = await pool.query(`
-      SELECT
-        m.*,
-        CONCAT(f.first_name, ' ', f.last_name) AS father_name,
-        CONCAT(mo.first_name, ' ', mo.last_name) AS mother_name,
-        CONCAT(s.first_name, ' ', s.last_name) AS spouse_name
-      FROM members m
-      LEFT JOIN members f  ON m.father_id  = f.id
-      LEFT JOIN members mo ON m.mother_id  = mo.id
-      LEFT JOIN members s  ON m.spouse_id  = s.id
-    `);
-    res.json(rows);
-  } catch (err) {
-    res.status(500).json({ error: err.message });
-  }
-});
+const result = await pool.query(`
+  SELECT
+    m.*,
+    CONCAT(f.first_name, ' ', f.last_name) AS father_name,
+    CONCAT(mo.first_name, ' ', mo.last_name) AS mother_name,
+    CONCAT(s.first_name, ' ', s.last_name) AS spouse_name
+  FROM members m
+  LEFT JOIN members f  ON m.father_id  = f.id
+  LEFT JOIN members mo ON m.mother_id  = mo.id
+  LEFT JOIN members s  ON m.spouse_id  = s.id
+`);
+
+res.json(result.rows);
 
 // ─── GET single member ───────────────────────────────────────────────────────
 app.get("/api/members/:id", async (req, res) => {
